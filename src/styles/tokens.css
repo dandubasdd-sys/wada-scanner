@@ -1,0 +1,21 @@
+/* Japanese print: warm paper, black ink, serif numbers, flat colour plates. */
+:root {
+  --paper: #f2ebdd;
+  --paper-raised: #e9e0ce;
+  --ink: #2a2622;
+  --ink-muted: #6f665c;
+  --keyline: #cdc2ae;
+  --seal: #b8412c;
+  --seal-ink: #ffffff;
+  --display: 'EB Garamond', 'Garamond', 'Georgia', serif;
+  --ui: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --s1: 8px;
+  --s2: 16px;
+  --s3: 24px;
+  --margin: 20px;
+  --r-plate: 2px;
+  --r-ui: 12px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  color-scheme: light;
+}

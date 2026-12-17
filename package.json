@@ -1,0 +1,31 @@
+{
+  "name": "wada-scanner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Scan outfits and match them to Sanzo Wada's A Dictionary of Color Combinations",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "data": "node scripts/build-data.mjs",
+    "dev": "npm run data && vite",
+    "build": "npm run data && tsc --noEmit && vite build",
+    "build:artifact": "npm run data && vite build --mode artifact --outDir dist-artifact",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "dexie": "^4.4.7",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@fontsource/eb-garamond": "^5.3.1",
+    "@fontsource/inter": "^5.3.2",
+    "@playwright/test": "^1.66.0",
+    "@preact/preset-vite": "^2.10.6",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
+  }
+}
