@@ -196,25 +196,52 @@ img { display: block; max-width: 100%; }
 .piece-tile .label { font-size: 12px; color: var(--ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Stage: photo with pins */
-.stage { position: relative; touch-action: none; user-select: none; -webkit-user-select: none; border-radius: var(--r-plate); overflow: hidden; border: 1px solid var(--keyline); background: #ddd; }
-.stage canvas { display: block; width: 100%; height: auto; }
+.stage { position: relative; touch-action: none; user-select: none; -webkit-user-select: none; border-radius: var(--r-plate); overflow: visible; border: 1px solid var(--keyline); background: #ddd; }
+.stage > img,
+.stage > canvas:not(.loupe) { display: block; width: 100%; height: auto; border-radius: var(--r-plate); pointer-events: none; -webkit-user-drag: none; }
 .pin {
   position: absolute;
-  width: 40px;
-  height: 40px;
-  margin: -20px 0 0 -20px;
-  border-radius: 50%;
-  border: 3px solid #fff;
-  box-shadow: 0 0 0 1.5px var(--ink);
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
   display: grid;
   place-items: center;
-  font: 600 14px/1 var(--ui);
-  color: #fff;
-  text-shadow: 0 0 3px #000, 0 0 2px #000;
   touch-action: none;
 }
-.pin.selected { box-shadow: 0 0 0 3px var(--seal); }
-.pin.white { background: #fff; color: var(--ink); text-shadow: none; border-style: dashed; border-color: var(--ink); }
+.pin .ring {
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+}
+.pin .tag {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+  display: grid;
+  place-items: center;
+  font: 600 13px/1 var(--ui);
+  color: #fff;
+  text-shadow: 0 0 3px #000, 0 0 2px #000;
+}
+.pin.selected .ring { border-color: var(--seal); }
+.pin.selected .tag { box-shadow: 0 0 0 2px var(--seal); }
+.pin.warn .tag { border-color: var(--seal); }
+.pin.white .ring { border-style: dashed; }
+.pin.white .tag { color: var(--ink); text-shadow: none; }
+.loupe {
+  position: absolute;
+  border-radius: 50%;
+  border: 3px solid var(--paper);
+  box-shadow: 0 0 0 1px var(--ink), 0 6px 18px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  z-index: 5;
+}
 .pinrows { margin-top: var(--s2); }
 .pinrow { padding: 12px 0; border-top: 1px solid var(--keyline); }
 .pinrow.selected { background: linear-gradient(to right, var(--paper-raised), transparent); }
@@ -244,7 +271,7 @@ img { display: block; max-width: 100%; }
 /* Camera */
 .camera { position: fixed; inset: 0; display: flex; flex-direction: column; background: #111; }
 .camera .view { position: relative; flex: 1; overflow: hidden; }
-.camera video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.camera video { width: 100%; height: 100%; object-fit: contain; display: block; background: #111; }
 .camera .over { position: absolute; left: 0; right: 0; top: calc(var(--safe-top) + 8px); display: flex; justify-content: space-between; padding: 0 12px; }
 .camera .over .iconbtn { background: rgba(242, 235, 221, 0.9); color: var(--ink); width: 48px; height: 48px; font-size: 22px; }
 .reticle {
@@ -353,3 +380,10 @@ textarea {
 
 .linkrow { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: 0; padding: 4px 0; text-align: left; min-height: 48px; }
 .swatch.block { display: block; flex: none; }
+
+.notice.good { border-left-color: #556b2f; }
+.sizebar { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; flex-wrap: wrap; }
+.warnline { color: var(--seal); font-size: 13px; margin-top: 6px; }
+.badge-lock { position: absolute; top: calc(var(--safe-top) + 64px); left: 50%; transform: translateX(-50%); background: rgba(242,235,221,0.92); border: 1px solid var(--keyline); border-radius: 999px; padding: 4px 12px; font-size: 12px; white-space: nowrap; }
+.update { position: fixed; left: 50%; top: calc(var(--safe-top) + 8px); transform: translateX(-50%); z-index: 40; background: var(--ink); color: var(--paper); border-radius: 999px; padding: 6px 6px 6px 16px; display: flex; gap: 10px; align-items: center; font-size: 14px; }
+.update button { background: var(--seal); color: #fff; border: 0; border-radius: 999px; padding: 8px 14px; min-height: 36px; }

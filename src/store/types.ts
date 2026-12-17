@@ -40,13 +40,19 @@ export interface Piece {
 
 export type Strictness = 'relaxed' | 'standard' | 'strict';
 export type Mode = 'mirror' | 'flat' | 'piece';
+export type SampleSize = 's' | 'm' | 'l';
+/** Sample disc radius as a share of the photo's shorter side. */
+export const SAMPLE_RADIUS: Record<SampleSize, number> = { s: 0.01, m: 0.02, l: 0.035 };
+export const SAMPLE_LABEL: Record<SampleSize, string> = { s: 'Small', m: 'Medium', l: 'Large' };
 
 export interface Settings {
   schemaVersion: 1;
   strictness: Strictness;
   lastMode: Mode;
   neutrals: NeutralToggles;
-  calibration: { gains: Gains; createdAt: number } | null;
+  /** colorTemperature: the white balance locked during calibration, where the camera allows it. */
+  calibration: { gains: Gains; createdAt: number; colorTemperature?: number } | null;
+  sampleSize: SampleSize;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -55,6 +61,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lastMode: 'mirror',
   neutrals: { blackGreyWhite: true, beige: true, denim: true },
   calibration: null,
+  sampleSize: 'm',
 };
 
 export const CALIBRATION_TTL_MS = 30 * 60 * 1000;

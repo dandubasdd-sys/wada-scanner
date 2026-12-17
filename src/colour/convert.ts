@@ -27,13 +27,38 @@ export const LINEAR_LUT: Float32Array = (() => {
 
 const f = (t: number) => (t > EPS ? Math.cbrt(t) : (KAPPA * t + 16) / 116);
 
-/** linear RGB (0..1) -> Lab */
-export function linearToLab(r: number, g: number, b: number): Lab {
-  const X = 0.4124564 * r + 0.3575761 * g + 0.1804375 * b;
-  const Y = 0.2126729 * r + 0.7151522 * g + 0.072175 * b;
-  const Z = 0.0193339 * r + 0.119192 * g + 0.9503041 * b;
+export type ColourSpace = 'srgb' | 'display-p3';
+
+/** XYZ (D65) -> Lab */
+export function xyzToLab(X: number, Y: number, Z: number): Lab {
   const fx = f(X / XN), fy = f(Y / YN), fz = f(Z / ZN);
   return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+}
+
+/** linear sRGB (0..1) -> Lab */
+export function linearToLab(r: number, g: number, b: number): Lab {
+  return xyzToLab(
+    0.4124564 * r + 0.3575761 * g + 0.1804375 * b,
+    0.2126729 * r + 0.7151522 * g + 0.072175 * b,
+    0.0193339 * r + 0.119192 * g + 0.9503041 * b,
+  );
+}
+
+/**
+ * linear Display P3 (0..1) -> Lab. Many Android phones save photos in Display P3;
+ * reading them through an sRGB canvas clips vivid colours (measured: up to dE00 6.6).
+ * Display P3 uses the same transfer curve as sRGB, so only the matrix differs.
+ */
+export function linearP3ToLab(r: number, g: number, b: number): Lab {
+  return xyzToLab(
+    0.4865709 * r + 0.2656677 * g + 0.1982173 * b,
+    0.2289746 * r + 0.6917385 * g + 0.0792869 * b,
+    0.0451134 * g + 1.0439444 * b,
+  );
+}
+
+export function linearToLabIn(space: ColourSpace | undefined): (r: number, g: number, b: number) => Lab {
+  return space === 'display-p3' ? linearP3ToLab : linearToLab;
 }
 
 export function rgbToLab([r, g, b]: RGB): Lab {

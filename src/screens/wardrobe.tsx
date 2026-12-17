@@ -4,7 +4,8 @@ import { classifyNeutral } from '../colour/neutral';
 import { COLOURS } from '../data';
 import { loadImageFile, photoAndThumb, uid, type LoadedImage } from '../image';
 import { nearestColours } from '../match/match';
-import { isNeutral, samplePin, useApp, type Scan, type ScanPin } from '../state';
+import { isNeutral, pinRadius, resample, samplePin, useApp, whiteProblem, type Scan, type ScanPin } from '../state';
+import { WHITE_PROBLEM_TEXT } from './sample';
 import { GARMENT_LABEL, GARMENT_PLURAL, GARMENT_TYPES, type GarmentType, type Piece } from '../store/types';
 import { ConfirmButton, fmtDE, Topbar, useFilePicker, useObjectUrl } from '../ui/kit';
 import { Stage } from '../ui/stage';
@@ -97,6 +98,7 @@ export function PieceScreen({ pieceId, image, preset }: { pieceId?: string; imag
   const [name, setName] = useState(existing?.name ?? '');
   const [saving, setSaving] = useState(false);
   const [neutralFlips, setNeutralFlips] = useState<Record<number, boolean>>({});
+  const [whiteMode, setWhiteMode] = useState(false);
 
   // Editing: load the stored photo so colours can be re-picked.
   useEffect(() => {
@@ -105,11 +107,12 @@ export function PieceScreen({ pieceId, image, preset }: { pieceId?: string; imag
 
   useEffect(() => {
     if (!img) return;
-    const s: Scan = { image: img, mode: 'piece', pins: [] };
+    const s: Scan = { image: img, mode: 'piece', pins: [], sampleSize: settings.sampleSize };
     if (!existing) {
       const x = img.width / 2, y = img.height / 2;
-      const lab = preset?.lab ?? samplePin(s, x, y);
-      if (lab) s.pins = [{ id: 1, x, y, lab }];
+      const info = samplePin(s, x, y);
+      const lab = preset?.lab ?? info?.lab;
+      if (lab) s.pins = [{ id: 1, x, y, lab, clipped: info?.clipped }];
     }
     setScan(s);
   }, [img]);
@@ -165,22 +168,54 @@ export function PieceScreen({ pieceId, image, preset }: { pieceId?: string; imag
   return (
     <main class="screen">
       <Topbar title={existing ? 'Edit piece' : 'New piece'} />
+      {scan && (
+        <div class="notice row between">
+          <span>
+            {scan.white
+              ? (() => {
+                  const pr = whiteProblem(scan);
+                  return pr ? WHITE_PROBLEM_TEXT[pr] : 'White reference set: colours corrected for this light.';
+                })()
+              : whiteMode
+                ? 'Now tap something white or light grey in the photo.'
+                : 'For exact colours, include white paper in the photo and mark it.'}
+          </span>
+          {scan.white ? (
+            <button class="btn quiet" onClick={() => setScan(resample({ ...scan, white: undefined }))}>
+              Remove
+            </button>
+          ) : (
+            <button class="btn" aria-pressed={whiteMode} onClick={() => setWhiteMode(!whiteMode)}>
+              {whiteMode ? 'Cancel' : 'Mark white'}
+            </button>
+          )}
+        </div>
+      )}
       {scan ? (
         <Stage
           image={scan.image}
-          pins={pins.map((p) => ({ id: p.id, x: p.x, y: p.y, hex: labToHex(p.lab), label: `Colour ${p.id}` }))}
+          pins={pins.map((p) => ({ id: p.id, x: p.x, y: p.y, hex: labToHex(p.lab), label: `Colour ${p.id}`, warn: (p.clipped ?? 0) > 0.3 }))}
+          white={scan.white}
+          sampleRadius={pinRadius(scan.image, scan.sampleSize)}
+          whiteRadius={pinRadius(scan.image, 'm')}
           onTap={(x, y) => {
-            const lab = samplePin(scan, x, y);
-            if (!lab) return;
+            if (whiteMode) {
+              setScan(resample({ ...scan, white: { x, y } }));
+              setWhiteMode(false);
+              return;
+            }
+            const info = samplePin(scan, x, y);
+            if (!info) return;
             if (pins.length >= 3) return app.toast('Up to 3 colours per piece. Hold a pin to remove it.');
             const used = new Set(pins.map((p) => p.id));
             const id = [1, 2, 3].find((n) => !used.has(n))!;
-            setScan({ ...scan, pins: [...pins, { id, x, y, lab }].sort((a, b) => a.id - b.id) });
+            setScan({ ...scan, pins: [...pins, { id, x, y, lab: info.lab, clipped: info.clipped }].sort((a, b) => a.id - b.id) });
           }}
           onMove={(id, x, y) => {
-            const lab = samplePin(scan, x, y);
-            if (lab) setScan({ ...scan, pins: pins.map((p) => (p.id === id ? { ...p, x, y, lab } : p)) });
+            const info = samplePin(scan, x, y);
+            if (info) setScan({ ...scan, pins: pins.map((p) => (p.id === id ? { ...p, x, y, lab: info.lab, clipped: info.clipped } : p)) });
           }}
+          onMoveWhite={(x, y) => setScan(resample({ ...scan, white: { x, y } }))}
           onSelect={() => undefined}
           onHold={(id) => setScan({ ...scan, pins: pins.filter((p) => p.id !== id) })}
         />

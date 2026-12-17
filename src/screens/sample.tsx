@@ -1,31 +1,39 @@
 import { useMemo, useState } from 'preact/hooks';
 import { labToHex } from '../colour/convert';
 import { classifyNeutral, NEUTRAL_LABEL } from '../colour/neutral';
-import { gainsFromReference, meanLinear } from '../colour/sample';
+import { gainsFromReference, type ReferenceProblem } from '../colour/sample';
 import { COLOURS } from '../data';
 import { nearestColours } from '../match/match';
-import { isNeutral, pinRadius, resample, samplePin, useApp, type Scan, type ScanPin } from '../state';
-import { GARMENT_LABEL, GARMENT_TYPES } from '../store/types';
+import { isNeutral, pinRadius, resample, samplePin, useApp, whiteInfo, whiteProblem, type Scan, type ScanPin } from '../state';
+import { GARMENT_LABEL, GARMENT_TYPES, SAMPLE_LABEL, type SampleSize } from '../store/types';
 import { fmtDE, Topbar } from '../ui/kit';
 import { Stage } from '../ui/stage';
 
 const MAX_PINS = 6;
 
+export const WHITE_PROBLEM_TEXT: Record<Exclude<ReferenceProblem, null>, string> = {
+  blown: 'That white is over-exposed, so it can’t correct colours well. Tap a white in shade, or a light grey.',
+  dark: 'That spot is too dark to use as white. Tap something brighter.',
+  coloured: 'That spot doesn’t look white or grey. Tap plain white paper, a wall or a sheet.',
+};
+
 export function SampleScreen({ scan: initial, purpose }: { scan: Scan; purpose: 'outfit' | 'piece' | 'calibrate' }) {
   const app = useApp();
   const { settings, nav } = app;
   const [scan, setScan] = useState<Scan>(() => {
-    if (purpose === 'piece' && !initial.pins.length) {
-      const x = initial.image.width / 2, y = initial.image.height / 2;
-      const lab = samplePin(initial, x, y);
-      return lab ? { ...initial, pins: [{ id: 1, x, y, lab }] } : initial;
+    const s: Scan = { ...initial, sampleSize: initial.sampleSize ?? settings.sampleSize };
+    if (purpose === 'piece' && !s.pins.length) {
+      const x = s.image.width / 2, y = s.image.height / 2;
+      const info = samplePin(s, x, y);
+      return info ? { ...s, pins: [{ id: 1, x, y, lab: info.lab, clipped: info.clipped }] } : s;
     }
-    return initial;
+    return s;
   });
   const [selected, setSelected] = useState<number | undefined>();
   const [whiteMode, setWhiteMode] = useState(purpose === 'calibrate');
 
   const nearest = useMemo(() => new Map(scan.pins.map((p) => [p.id, nearestColours(p.lab, 1)[0]])), [scan.pins]);
+  const problem = whiteProblem(scan);
 
   const setWhite = (x: number, y: number) => setScan((s) => resample({ ...s, white: { x, y } }));
   const updatePin = (id: number, patch: Partial<ScanPin>) =>
@@ -34,6 +42,10 @@ export function SampleScreen({ scan: initial, purpose }: { scan: Scan; purpose: 
     setScan((s) => ({ ...s, pins: s.pins.filter((p) => p.id !== id) }));
     if (selected === id) setSelected(undefined);
   };
+  const setSize = (size: SampleSize) => {
+    app.updateSettings({ sampleSize: size });
+    setScan((s) => resample({ ...s, sampleSize: size }));
+  };
 
   const onTap = (x: number, y: number) => {
     if (whiteMode || purpose === 'calibrate') {
@@ -41,29 +53,30 @@ export function SampleScreen({ scan: initial, purpose }: { scan: Scan; purpose: 
       if (purpose !== 'calibrate') setWhiteMode(false);
       return;
     }
-    const lab = samplePin(scan, x, y);
-    if (!lab) return;
+    const info = samplePin(scan, x, y);
+    if (!info) return;
     if (purpose === 'piece') {
-      setScan((s) => ({ ...s, pins: [{ ...(s.pins[0] ?? { id: 1 }), id: 1, x, y, lab, neutralOverride: undefined }] }));
+      setScan((s) => ({ ...s, pins: [{ ...(s.pins[0] ?? { id: 1 }), id: 1, x, y, lab: info.lab, clipped: info.clipped, neutralOverride: undefined }] }));
       return;
     }
     if (scan.pins.length >= MAX_PINS) return app.toast(`Up to ${MAX_PINS} pins. Hold a pin to remove it.`);
     const used = new Set(scan.pins.map((p) => p.id));
     const id = [1, 2, 3, 4, 5, 6].find((n) => !used.has(n))!;
-    setScan((s) => ({ ...s, pins: [...s.pins, { id, x, y, lab }].sort((a, b) => a.id - b.id) }));
+    setScan((s) => ({ ...s, pins: [...s.pins, { id, x, y, lab: info.lab, clipped: info.clipped }].sort((a, b) => a.id - b.id) }));
     setSelected(id);
   };
 
   const onMove = (id: number, x: number, y: number) => {
-    const lab = samplePin(scan, x, y);
-    if (lab) updatePin(id, { x, y, lab });
+    const info = samplePin(scan, x, y);
+    if (info) updatePin(id, { x, y, lab: info.lab, clipped: info.clipped });
   };
 
   const done = () => {
     if (purpose === 'calibrate') {
-      if (!scan.white) return app.toast('Tap something white first.');
-      const gains = gainsFromReference(meanLinear(scan.image.pixels, scan.white.x, scan.white.y, pinRadius(scan.image)));
-      app.updateSettings({ calibration: { gains, createdAt: Date.now() } });
+      const info = whiteInfo(scan);
+      if (!info) return app.toast('Tap something white first.');
+      if (problem) return app.toast(WHITE_PROBLEM_TEXT[problem]);
+      app.updateSettings({ calibration: { gains: gainsFromReference(info.mean), createdAt: Date.now() } });
       app.toast('Calibrated for the next 30 minutes.');
       return nav.pop();
     }
@@ -76,18 +89,43 @@ export function SampleScreen({ scan: initial, purpose }: { scan: Scan; purpose: 
   };
 
   const title = purpose === 'calibrate' ? 'Tap something white' : purpose === 'piece' ? 'Tap the garment' : 'Tap each garment';
+  const radius = pinRadius(scan.image, scan.sampleSize);
 
   return (
     <main class="screen">
       <Topbar title={title} />
+
+      {purpose !== 'calibrate' &&
+        (scan.white ? (
+          problem ? (
+            <div class="notice">{WHITE_PROBLEM_TEXT[problem]}</div>
+          ) : (
+            <div class="notice good row between">
+              <span>White reference set: colours are corrected for this light.</span>
+              <button class="btn quiet" onClick={() => setScan((s) => resample({ ...s, white: undefined }))}>
+                Remove
+              </button>
+            </div>
+          )
+        ) : (
+          <div class="notice row between">
+            <span>{whiteMode ? 'Now tap something white or light grey in the photo.' : 'For exact colours, first mark something white in the photo: paper, a wall or a sheet.'}</span>
+            <button class="btn" aria-pressed={whiteMode} onClick={() => setWhiteMode(!whiteMode)}>
+              {whiteMode ? 'Cancel' : 'Mark white'}
+            </button>
+          </div>
+        ))}
+
       <Stage
         image={scan.image}
         pins={scan.pins.map((p) => {
           const n = nearest.get(p.id)!;
-          return { id: p.id, x: p.x, y: p.y, hex: labToHex(p.lab), label: `Pin ${p.id}, ${COLOURS[n.colourId].name}` };
+          return { id: p.id, x: p.x, y: p.y, hex: labToHex(p.lab), label: `Pin ${p.id}, ${COLOURS[n.colourId].name}`, warn: (p.clipped ?? 0) > 0.3 };
         })}
         white={scan.white}
         selected={selected}
+        sampleRadius={radius}
+        whiteRadius={pinRadius(scan.image, 'm')}
         onTap={onTap}
         onMove={onMove}
         onSelect={setSelected}
@@ -99,28 +137,22 @@ export function SampleScreen({ scan: initial, purpose }: { scan: Scan; purpose: 
       />
       <p class="hint">
         {purpose === 'calibrate'
-          ? 'Tap white paper or a white wall in the photo. The app corrects colours for this light for 30 minutes.'
+          ? 'Tap white paper or a white wall in the photo. Colours are corrected for this light for 30 minutes.'
           : whiteMode
-            ? 'Now tap something white or grey in the photo.'
+            ? 'Tap something white or light grey. Touch and slide to aim with the magnifier.'
             : purpose === 'piece'
-              ? 'Tap the garment to move the pin.'
-              : 'Tap to add a pin, drag to move it, hold to remove it. Skip skin, hair and the background.'}
+              ? 'Tap the garment to move the pin. Touch and slide to aim with the magnifier.'
+              : 'Tap to add a pin; touch and slide to aim with the magnifier. Drag a pin to move it, hold to remove it. Skip skin, hair, shadows and shiny spots.'}
       </p>
 
       {purpose !== 'calibrate' && (
-        <div class="row between" style={{ marginTop: '4px' }}>
-          {scan.white ? (
-            <>
-              <span class="muted">White reference set: colours corrected for this light.</span>
-              <button class="btn quiet" onClick={() => setScan((s) => resample({ ...s, white: undefined }))}>
-                Remove
-              </button>
-            </>
-          ) : (
-            <button class="btn quiet" aria-pressed={whiteMode} onClick={() => setWhiteMode(!whiteMode)}>
-              {whiteMode ? 'Cancel white reference' : 'Mark something white (truer colour)'}
+        <div class="sizebar" role="group" aria-label="Sample size">
+          <span class="muted">Sample size</span>
+          {(['s', 'm', 'l'] as SampleSize[]).map((s) => (
+            <button key={s} class="chip" aria-pressed={scan.sampleSize === s} onClick={() => setSize(s)}>
+              {SAMPLE_LABEL[s]}
             </button>
-          )}
+          ))}
         </div>
       )}
 
@@ -131,7 +163,7 @@ export function SampleScreen({ scan: initial, purpose }: { scan: Scan; purpose: 
             const neutral = isNeutral(p, settings.neutrals);
             const kind = classifyNeutral(p.lab, settings.neutrals);
             return (
-              <div key={p.id} class={`pinrow ${selected === p.id ? 'selected' : ''}`} onClick={() => setSelected(p.id)}>
+              <div key={p.id} class={`pinrow ${selected === p.id ? 'selected' : ''}`} onClick={() => setSelected(p.id)} data-lab={p.lab.map((v) => v.toFixed(2)).join(',')}>
                 <div class="row">
                   <span class="badge">{p.id}</span>
                   <span class="dot" style={{ background: labToHex(p.lab), width: '28px', height: '28px' }} aria-hidden="true" />
@@ -140,6 +172,7 @@ export function SampleScreen({ scan: initial, purpose }: { scan: Scan; purpose: 
                     <span class="muted">{fmtDE(n.deltaE)}</span>
                   </span>
                 </div>
+                {(p.clipped ?? 0) > 0.3 && <div class="warnline">This spot is over-exposed (shine or glare), so its colour is unreliable. Move the pin.</div>}
                 {purpose === 'outfit' && (
                   <div class="chips" style={{ marginTop: '8px' }}>
                     <button
@@ -172,6 +205,8 @@ export function SampleScreen({ scan: initial, purpose }: { scan: Scan; purpose: 
           })}
         </div>
       )}
+
+      {purpose === 'calibrate' && problem && <div class="notice">{WHITE_PROBLEM_TEXT[problem]}</div>}
 
       <button
         class="btn primary wide"

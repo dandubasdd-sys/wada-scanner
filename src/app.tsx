@@ -6,6 +6,7 @@ import { ResultScreen } from './screens/result';
 import { SampleScreen } from './screens/sample';
 import { CalibrateScreen, SettingsScreen } from './screens/settings';
 import { PieceScreen, WardrobeScreen } from './screens/wardrobe';
+import { registerServiceWorker } from './platform';
 import { Ctx, type AppCtx, type Nav, type Route } from './state';
 import { openStore, requestPersistence, type Store } from './store/db';
 import type { Piece, Settings } from './store/types';
@@ -17,6 +18,11 @@ export function App() {
   const [stack, setStack] = useState<Route[]>([{ name: 'camera' }]);
   const [toastMsg, setToast] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [reload, setReload] = useState<(() => void) | null>(null);
+
+  useEffect(() => {
+    registerServiceWorker((fn) => setReload(() => fn));
+  }, []);
 
   useEffect(() => {
     openStore().then(async (s) => {
@@ -125,6 +131,12 @@ export function App() {
       {toastMsg && (
         <div class="toast" role="status">
           {toastMsg}
+        </div>
+      )}
+      {reload && (
+        <div class="update" role="status">
+          New version ready
+          <button onClick={() => reload()}>Reload</button>
         </div>
       )}
     </Ctx.Provider>

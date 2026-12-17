@@ -2,16 +2,18 @@ import { createContext } from 'preact';
 import { useContext } from 'preact/hooks';
 import type { Lab } from './colour/convert';
 import { classifyNeutral, type NeutralToggles } from './colour/neutral';
-import { gainsFromReference, meanLinear, NO_GAINS, samplePatch, type Gains } from './colour/sample';
+import { gainsFromReference, NO_GAINS, referenceInfo, referenceProblem, samplePatchInfo, type Gains, type PatchInfo, type ReferenceProblem } from './colour/sample';
 import type { LoadedImage } from './image';
 import type { Store } from './store/db';
-import { CALIBRATION_TTL_MS, type GarmentType, type Mode, type Piece, type Settings } from './store/types';
+import { CALIBRATION_TTL_MS, SAMPLE_RADIUS, type GarmentType, type Mode, type Piece, type SampleSize, type Settings } from './store/types';
 
 export interface ScanPin {
   id: number;
   x: number;
   y: number;
   lab: Lab;
+  /** Share of the sample disc that was blown out (over-exposed). */
+  clipped?: number;
   neutralOverride?: boolean;
   type?: GarmentType;
 }
@@ -23,6 +25,7 @@ export interface Scan {
   white?: { x: number; y: number };
   /** Gains from stored calibration (Piece mode), used when there is no white pin. */
   fallbackGains?: Gains;
+  sampleSize?: SampleSize;
 }
 
 export type Route =
@@ -59,21 +62,38 @@ export interface AppCtx {
 export const Ctx = createContext<AppCtx>(null as unknown as AppCtx);
 export const useApp = () => useContext(Ctx);
 
-export const pinRadius = (img: LoadedImage) => Math.max(3, 0.02 * Math.min(img.width, img.height));
+export const pinRadius = (img: LoadedImage, size: SampleSize = 'm') => Math.max(3, SAMPLE_RADIUS[size] * Math.min(img.width, img.height));
+
+/** The white reference uses a medium disc whatever the pin size. */
+export function whiteInfo(scan: Scan) {
+  return scan.white ? referenceInfo(scan.image.pixels, scan.white.x, scan.white.y, pinRadius(scan.image, 'm')) : null;
+}
+
+export function whiteProblem(scan: Scan): ReferenceProblem {
+  const info = whiteInfo(scan);
+  return info ? referenceProblem(info) : null;
+}
 
 export function scanGains(scan: Scan): Gains {
-  if (scan.white) return gainsFromReference(meanLinear(scan.image.pixels, scan.white.x, scan.white.y, pinRadius(scan.image)));
+  const info = whiteInfo(scan);
+  if (info) return gainsFromReference(info.mean);
   return scan.fallbackGains ?? NO_GAINS;
 }
 
-export function samplePin(scan: Scan, x: number, y: number, gains = scanGains(scan)): Lab | null {
-  return samplePatch(scan.image.pixels, x, y, pinRadius(scan.image), gains);
+export function samplePin(scan: Scan, x: number, y: number, gains = scanGains(scan)): PatchInfo | null {
+  return samplePatchInfo(scan.image.pixels, x, y, pinRadius(scan.image, scan.sampleSize), gains);
 }
 
-/** Re-sample every pin, e.g. after the white reference moved. */
+/** Re-sample every pin, e.g. after the white reference moved or the sample size changed. */
 export function resample(scan: Scan): Scan {
   const g = scanGains(scan);
-  return { ...scan, pins: scan.pins.map((p) => ({ ...p, lab: samplePin(scan, p.x, p.y, g) ?? p.lab })) };
+  return {
+    ...scan,
+    pins: scan.pins.map((p) => {
+      const s = samplePin(scan, p.x, p.y, g);
+      return s ? { ...p, lab: s.lab, clipped: s.clipped } : p;
+    }),
+  };
 }
 
 export function isNeutral(pin: { lab: Lab; neutralOverride?: boolean }, toggles: NeutralToggles): boolean {

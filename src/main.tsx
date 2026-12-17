@@ -7,7 +7,5 @@ import '@fontsource/inter/latin-600.css';
 import './styles/tokens.css';
 import './styles/app.css';
 import { App } from './app';
-import { registerServiceWorker } from './platform';
 
 render(<App />, document.getElementById('app')!);
-registerServiceWorker();

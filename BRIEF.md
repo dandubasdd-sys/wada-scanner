@@ -134,11 +134,11 @@ All matching happens in CIELAB with the CIEDE2000 difference (ΔE00). Camera pix
 
 **Pipeline for each pin**
 
-1. Read the pixels in the pin’s disc from the full-resolution capture, not the preview.
+1. Read the pixels in the pin’s disc from the full-resolution capture, not the preview, in Display P3 where the browser supports it (an sRGB read clips vivid colours from wide-gamut phone photos by up to ΔE00 6.6).
 2. Convert sRGB to linear RGB.
 3. Multiply by the white-balance gains, if a reference exists.
 4. Convert linear RGB to XYZ (D65), then to CIELAB.
-5. Drop the brightest 10% and darkest 10% of pixels by L\*, to remove highlights and fold shadows.
+5. Drop blown pixels (any channel at 253 or above), then the brightest 10% and darkest 10% by L\*, to remove glare and fold shadows.
 6. Take the median of L\*, a\* and b\* separately. That is the pin’s colour.
 
 **Wada colours**
@@ -157,7 +157,7 @@ All matching happens in CIELAB with the CIEDE2000 difference (ΔE00). Camera pix
 The gain for each channel c (R, G or B), from the white reference’s linear values R\_w, G\_w and B\_w:
 
 ```latex
-g_c = \frac{(R_w + G_w + B_w)/3}{c_w}
+g_c = \frac{\max(R_w, G_w, B_w)}{c_w}
 ```
 
 **Distance and tolerance**

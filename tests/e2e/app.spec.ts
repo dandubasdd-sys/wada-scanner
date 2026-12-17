@@ -143,3 +143,69 @@ test('works offline after the first load', async ({ page, context }) => {
   await expect(page.getByText('348 shown')).toBeVisible();
   await context.setOffline(false);
 });
+
+// ---------- precision and accuracy ----------
+import { deltaE2000 } from '../../src/colour/deltaE';
+import { hexToLab, linearP3ToLab, srgbToLinear } from '../../src/colour/convert';
+
+const pinLab = async (page: Page, n = 0) =>
+  (await page.locator('.pinrow').nth(n).getAttribute('data-lab'))!.split(',').map(Number) as [number, number, number];
+
+test('drag a pin to another garment; the magnifier shows while aiming', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Flat' }).click();
+  await openGallery(page, 'flat.png');
+  await tapStage(page, 250 / 1200, 0.5);
+  await expect(page.locator('.pinrow').first()).toContainText('Brown');
+  const pin = (await page.locator('.pin[data-pin="1"]').boundingBox())!;
+  const stage = (await page.locator('.stage').boundingBox())!;
+  await page.mouse.move(pin.x + pin.width / 2, pin.y + pin.height / 2);
+  await page.mouse.down();
+  const tx = stage.x + stage.width * (950 / 1200), ty = stage.y + stage.height * 0.5;
+  await page.mouse.move(tx, ty, { steps: 12 });
+  await expect(page.locator('.loupe')).toBeVisible();
+  await page.screenshot({ path: `${shots}/12-loupe.png` });
+  await page.mouse.up();
+  await expect(page.locator('.loupe')).toHaveCount(0);
+  await expect(page.locator('.pinrow').first()).toContainText('Lincoln Green');
+});
+
+test('white reference removes a warm cast from a real photo', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Flat' }).click();
+  await openGallery(page, 'warm.png');
+  await tapStage(page, 0.5, 0.5);
+  const truth = hexToLab('#b4a7d6');
+  const before = deltaE2000(await pinLab(page), truth, 2);
+  await page.getByRole('button', { name: 'Mark white' }).click();
+  await tapStage(page, 0.1, 0.1);
+  await expect(page.getByText('White reference set')).toBeVisible();
+  const after = deltaE2000(await pinLab(page), truth, 2);
+  console.log(`warm photo: dE00 ${before.toFixed(2)} before white reference, ${after.toFixed(2)} after`);
+  expect(before).toBeGreaterThan(5);
+  expect(after).toBeLessThan(1);
+  await page.screenshot({ path: `${shots}/13-white-ref.png`, fullPage: true });
+});
+
+test('a Display P3 photo keeps its vivid colour', async ({ page }) => {
+  await page.goto('/');
+  const b64 = await page.evaluate(async () => {
+    const c = new OffscreenCanvas(900, 900);
+    const x = c.getContext('2d', { colorSpace: 'display-p3' } as CanvasRenderingContext2DSettings) as OffscreenCanvasRenderingContext2D;
+    x.fillStyle = 'color(display-p3 0.98 0.42 0.05)';
+    x.fillRect(0, 0, 900, 900);
+    const blob = await c.convertToBlob({ type: 'image/png' });
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let s = '';
+    bytes.forEach((v) => (s += String.fromCharCode(v)));
+    return btoa(s);
+  });
+  await page.getByRole('button', { name: 'Flat' }).click();
+  await page.locator('input[type=file]:not([capture])').first().setInputFiles({ name: 'p3.png', mimeType: 'image/png', buffer: Buffer.from(b64, 'base64') });
+  await tapStage(page, 0.5, 0.5);
+  const enc = (v: number) => Math.round(v * 255);
+  const truth = linearP3ToLab(srgbToLinear(enc(0.98)), srgbToLinear(enc(0.42)), srgbToLinear(enc(0.05)));
+  const dE = deltaE2000(await pinLab(page), truth, 2);
+  console.log(`P3 orange: dE00 ${dE.toFixed(2)} from the true colour`);
+  expect(dE).toBeLessThan(1);
+});

@@ -52,11 +52,18 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
-export async function registerServiceWorker() {
+/**
+ * Offline support. A new version waits until the user taps Reload, so a deploy never
+ * reloads the page in the middle of a scan.
+ */
+export async function registerServiceWorker(onUpdateReady: (reload: () => void) => void) {
   if (inArtifact() || !('serviceWorker' in navigator) || import.meta.env.MODE === 'artifact') return;
   try {
     const { registerSW } = await import('virtual:pwa-register');
-    registerSW({ immediate: true });
+    const update = registerSW({
+      immediate: true,
+      onNeedRefresh: () => onUpdateReady(() => update(true)),
+    });
   } catch {
     /* offline support unavailable; the app still works */
   }

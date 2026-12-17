@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { NEUTRAL_LABEL, type NeutralKind } from '../colour/neutral';
-import { gainsFromReference, meanLinear } from '../colour/sample';
-import { onFrames, openCamera, stopCamera } from '../camera/stream';
+import { linearToLab } from '../colour/convert';
+import { gainsFromReference, referenceInfo, referenceProblem } from '../colour/sample';
+import { lockWhiteBalance, nextFrame, openCamera, stopCamera, unlockWhiteBalance, whiteBalanceSupport } from '../camera/stream';
 import { loadImageFile } from '../image';
 import { THRESHOLDS } from '../match/match';
 import { copyText, inArtifact, saveFile } from '../platform';
@@ -87,8 +88,11 @@ export function SettingsScreen() {
       <h2>Calibration</h2>
       <p class="muted">
         {calib
-          ? `Calibrated ${ageMin} minute${ageMin === 1 ? '' : 's'} ago. Used in Piece mode until it is 30 minutes old.`
-          : 'Not calibrated. Calibrate under your current light by pointing at white paper.'}
+          ? `Calibrated ${ageMin} minute${ageMin === 1 ? '' : 's'} ago${settings.calibration?.colorTemperature ? `, white balance locked at ${Math.round(settings.calibration.colorTemperature)} K` : ''}. Used by the live camera until it is 30 minutes old.`
+          : 'Not calibrated. Calibrate under the light you will scan in, by pointing at white paper.'}
+      </p>
+      <p class="hint">
+        The most exact method is still a white reference in the photo itself: tap Mark white on the photo screen.
       </p>
       <div class="row">
         <button class="btn" onClick={() => (inArtifact() ? calibPhoto.open() : nav.push({ name: 'calibrate' }))}>
@@ -189,12 +193,18 @@ export function SettingsScreen() {
   );
 }
 
-/** Live calibration: average 30 frames of white paper in the reticle. */
+/**
+ * Live calibration. Auto white balance makes white paper look neutral whatever the light, so
+ * measuring it under auto white balance teaches nothing. Where the camera allows it, sweep the
+ * colour temperature to find the one that makes the paper neutral, lock it, then measure the small
+ * remaining cast as gains. Without a lockable white balance, say so plainly.
+ */
 export function CalibrateScreen() {
   const app = useApp();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [state, setState] = useState<'starting' | 'ready' | 'measuring' | 'failed'>('starting');
+  const [progress, setProgress] = useState('');
   const photo = useFilePicker(
     async (f) => app.nav.replace({ name: 'sample', scan: { image: await loadImageFile(f), mode: 'piece', pins: [] }, purpose: 'calibrate' }),
     { capture: true },
@@ -215,32 +225,89 @@ export function CalibrateScreen() {
     if (videoRef.current && stream) videoRef.current.srcObject = stream;
   }, [stream]);
 
-  const measure = () => {
-    const video = videoRef.current;
-    if (!video) return;
-    setState('measuring');
+  const read = async (video: HTMLVideoElement, frames: number) => {
     const c = document.createElement('canvas');
     c.width = c.height = 64;
     const ctx = c.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' } as CanvasRenderingContext2DSettings)!;
     const sums = [0, 0, 0];
-    let n = 0;
-    const stop = onFrames(
-      video,
-      () => {
-        const side = Math.min(video.videoWidth, video.videoHeight) * 0.2;
-        ctx.drawImage(video, (video.videoWidth - side) / 2, (video.videoHeight - side) / 2, side, side, 0, 0, 64, 64);
-        const m = meanLinear(ctx.getImageData(0, 0, 64, 64), 32, 32, 30);
-        m.forEach((v, i) => (sums[i] += v));
-        if (++n >= 30) {
-          stop();
-          const gains = gainsFromReference(sums.map((v) => v / n) as [number, number, number]);
-          app.updateSettings({ calibration: { gains, createdAt: Date.now() } });
-          app.toast('Calibrated for the next 30 minutes.');
-          app.nav.pop();
+    let clipped = 0;
+    for (let n = 0; n < frames; n++) {
+      await nextFrame(video);
+      const side = Math.min(video.videoWidth, video.videoHeight) * 0.2;
+      ctx.drawImage(video, (video.videoWidth - side) / 2, (video.videoHeight - side) / 2, side, side, 0, 0, 64, 64);
+      const info = referenceInfo(ctx.getImageData(0, 0, 64, 64), 32, 32, 30);
+      info.mean.forEach((v, i) => (sums[i] += v / frames));
+      clipped += info.clipped / frames;
+    }
+    return { mean: sums as [number, number, number], clipped };
+  };
+  const chroma = (m: [number, number, number]) => {
+    const [, a, b] = linearToLab(...m);
+    return Math.hypot(a, b);
+  };
+  const settle = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  const measure = async () => {
+    const video = videoRef.current;
+    if (!video || !stream) return;
+    setState('measuring');
+    const wb = whiteBalanceSupport(stream);
+    let kelvin: number | undefined;
+    try {
+      if (wb.lockable && wb.range) {
+        const { min, max } = wb.range;
+        const tryK = async (k: number) => {
+          await lockWhiteBalance(stream, k);
+          await settle(250);
+          return chroma((await read(video, 3)).mean);
+        };
+        let best = min, bestC = Infinity;
+        const coarse = 8;
+        for (let i = 0; i < coarse; i++) {
+          const k = min + ((max - min) * i) / (coarse - 1);
+          setProgress(`Finding the white balance… ${Math.round(((i + 1) / 14) * 100)}%`);
+          const c = await tryK(k);
+          if (c < bestC) [best, bestC] = [k, c];
         }
-      },
-      30,
-    );
+        const span = (max - min) / (coarse - 1);
+        for (let i = 0; i < 6; i++) {
+          const k = Math.max(min, Math.min(max, best - span / 2 + (span * i) / 5));
+          setProgress(`Finding the white balance… ${Math.round(((coarse + i + 1) / 14) * 100)}%`);
+          const c = await tryK(k);
+          if (c < bestC) [best, bestC] = [k, c];
+        }
+        kelvin = best;
+        await lockWhiteBalance(stream, kelvin);
+        await settle(300);
+      }
+      setProgress('Measuring the paper…');
+      const ref = await read(video, 30);
+      const problem = referenceProblem({ mean: ref.mean, clipped: ref.clipped });
+      if (problem) {
+        if (!kelvin) await unlockWhiteBalance(stream);
+        setState('ready');
+        setProgress('');
+        app.toast(
+          problem === 'blown'
+            ? 'The paper is over-exposed. Tilt it away from the light and try again.'
+            : problem === 'dark'
+              ? 'Too dark. Move into better light and try again.'
+              : 'That does not look like white paper. Fill the circle with plain white paper.',
+        );
+        return;
+      }
+      app.updateSettings({ calibration: { gains: gainsFromReference(ref.mean), createdAt: Date.now(), colorTemperature: kelvin } });
+      app.toast(
+        kelvin
+          ? `Calibrated: white balance locked at ${Math.round(kelvin)} K for 30 minutes.`
+          : 'Calibrated. This camera can’t lock white balance, so live readings may still drift; a white reference in a photo is more exact.',
+      );
+      app.nav.pop();
+    } catch {
+      setState('ready');
+      setProgress('');
+      app.toast('Calibration failed. Try again, or use a white reference in a photo.');
+    }
   };
 
   return (
@@ -266,9 +333,11 @@ export function CalibrateScreen() {
             </div>
           </div>
           <div class="sheet">
-            <p style={{ textAlign: 'center' }}>Fill the circle with white paper under the light you will scan in.</p>
+            <p style={{ textAlign: 'center' }}>
+              {progress || 'Fill the circle with plain white paper, under the light you will scan in. Avoid glare.'}
+            </p>
             <button class="btn primary wide" disabled={state !== 'ready'} onClick={measure}>
-              {state === 'measuring' ? 'Measuring…' : 'Calibrate'}
+              {state === 'measuring' ? 'Calibrating…' : 'Calibrate'}
             </button>
           </div>
         </>

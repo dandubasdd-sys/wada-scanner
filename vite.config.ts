@@ -34,7 +34,7 @@ export default defineConfig(({ mode }) => ({
       ? []
       : [
           VitePWA({
-            registerType: 'autoUpdate',
+            registerType: 'prompt',
             injectRegister: null,
             includeAssets: ['icon.svg'],
             manifest: {
