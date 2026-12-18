@@ -387,3 +387,17 @@ textarea {
 .badge-lock { position: absolute; top: calc(var(--safe-top) + 64px); left: 50%; transform: translateX(-50%); background: rgba(242,235,221,0.92); border: 1px solid var(--keyline); border-radius: 999px; padding: 4px 12px; font-size: 12px; white-space: nowrap; }
 .update { position: fixed; left: 50%; top: calc(var(--safe-top) + 8px); transform: translateX(-50%); z-index: 40; background: var(--ink); color: var(--paper); border-radius: 999px; padding: 6px 6px 6px 16px; display: flex; gap: 10px; align-items: center; font-size: 14px; }
 .update button { background: var(--seal); color: #fff; border: 0; border-radius: 999px; padding: 8px 14px; min-height: 36px; }
+
+/* Outfits */
+.picks { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; scroll-snap-type: x proximity; }
+.pick { flex: none; background: none; border: 0; padding: 0; scroll-snap-align: start; text-align: left; }
+.pick img, .pick .thumb { display: block; object-fit: cover; border-radius: 8px; border: 1px solid var(--keyline); }
+.pick.on img, .pick.on .thumb { outline: 3px solid var(--seal); outline-offset: 1px; }
+.pick .dots { display: flex; gap: 3px; margin-top: 4px; }
+.pick .dots .dot { width: 12px; height: 12px; }
+.slot { margin-top: 18px; }
+.slot h3 { font-size: 19px; }
+.card.outfit { margin-bottom: 14px; }
+.mini-score { display: flex; flex-direction: column; align-items: flex-end; flex: none; }
+.mini-score .num { font-family: var(--display); font-size: 40px; line-height: 0.9; }
+.mini-score .word { font-family: var(--display); font-size: 16px; color: var(--seal); }

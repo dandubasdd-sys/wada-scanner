@@ -39,6 +39,11 @@ export function WardrobeScreen() {
           </button>
         }
       />
+      {pieces.length >= 2 && (
+        <button class="btn wide" style={{ marginBottom: '12px' }} onClick={() => nav.push({ name: 'outfits' })}>
+          Mix and match outfits
+        </button>
+      )}
       {!app.store.durable && (
         <div class="notice">This browser is not letting the app store data, so your wardrobe lasts only until you close it. Export a backup in Settings.</div>
       )}

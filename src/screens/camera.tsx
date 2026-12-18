@@ -257,6 +257,7 @@ export function CameraScreen() {
             [
               ['Browse the book', 'browse'],
               ['Wardrobe', 'wardrobe'],
+              ['Mix and match outfits', 'outfits'],
               ['Settings', 'settings'],
             ] as const
           ).map(([label, name]) => (

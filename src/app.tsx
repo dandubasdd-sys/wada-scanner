@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { BrowseScreen } from './screens/browse';
 import { CameraScreen } from './screens/camera';
 import { ColourScreen, ComboScreen } from './screens/detail';
+import { OutfitsScreen } from './screens/outfits';
 import { ResultScreen } from './screens/result';
 import { SampleScreen } from './screens/sample';
 import { CalibrateScreen, SettingsScreen } from './screens/settings';
@@ -159,6 +160,8 @@ function Screen({ route: r }: { route: Route }) {
       return <BrowseScreen />;
     case 'wardrobe':
       return <WardrobeScreen />;
+    case 'outfits':
+      return <OutfitsScreen tab={r.tab} preset={r.preset} />;
     case 'piece':
       return <PieceScreen pieceId={r.pieceId} image={r.image} preset={r.preset} />;
     case 'settings':

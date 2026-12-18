@@ -209,3 +209,44 @@ test('a Display P3 photo keeps its vivid colour', async ({ page }) => {
   console.log(`P3 orange: dE00 ${dE.toFixed(2)} from the true colour`);
   expect(dE).toBeLessThan(1);
 });
+
+// ---------- mix and match ----------
+async function addPiece(page: Page, file: string, type: string, name: string) {
+  await page.locator('input[type=file]').first().setInputFiles(fx(file));
+  await expect(page.getByRole('heading', { name: 'New piece' })).toBeVisible();
+  await page.getByRole('button', { name: type, exact: true }).click();
+  await page.locator('#piece-name').fill(name);
+  await page.getByRole('button', { name: 'Add to wardrobe' }).click();
+  await expect(page.getByRole('heading', { name: 'Wardrobe' })).toBeVisible();
+}
+
+test('mix and match: ideas from the wardrobe, and the builder', async ({ page }) => {
+  await page.goto('/');
+  // Strict: at Relaxed, Brown + Ochraceous Salmon alone already completes two-colour No. 26.
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Strict' }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button', { name: 'Wardrobe' }).click();
+  await addPiece(page, 'salmon.png', 'Top', 'Salmon tee');
+  await addPiece(page, 'brown.png', 'Bottom', 'Brown chinos');
+  await addPiece(page, 'green.png', 'Shoes', 'Olive sneakers');
+  await page.getByRole('button', { name: 'Mix and match outfits' }).click();
+
+  const first = page.locator('.card.outfit').first();
+  await expect(first).toBeVisible();
+  await expect(first.locator('.mini-score .num')).toHaveText('100');
+  await expect(first.locator('.plate .no')).toHaveText('No. 121');
+  await expect(first).toContainText('Salmon tee');
+  await page.screenshot({ path: `${shots}/14-outfit-ideas.png`, fullPage: true });
+
+  await first.getByRole('button', { name: 'Adjust this outfit' }).click();
+  await expect(page.locator('.score .num')).toHaveText('100');
+  // Take the shoes off: Lincoln Green goes missing and the sneakers are suggested.
+  await page.locator('.slot', { hasText: 'Shoes' }).getByRole('button', { name: 'None' }).click();
+  await expect(page.locator('.score .num')).toHaveText('67');
+  await expect(page.getByText('Missing Lincoln Green')).toBeVisible();
+  await page.screenshot({ path: `${shots}/15-outfit-builder.png`, fullPage: true });
+  await page.locator('.card').first().getByRole('button', { name: /Olive sneakers/ }).click();
+  await expect(page.locator('.score .num')).toHaveText('100');
+});

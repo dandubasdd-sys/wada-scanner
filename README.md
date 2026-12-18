@@ -31,6 +31,14 @@ first load and saves backups as files.
 - **Piece:** point the circle at one garment, or photograph it, to see its Wada colour and what pairs with it.
 - **Wardrobe:** add pieces one at a time, or tag pins with a garment type on a result and save them in one go.
   Back them up from **Settings → Backup**.
+- **Mix and match** (Wardrobe → *Mix and match outfits*, or the menu):
+  - **Ideas** lists outfits from your own clothes that form a Wada combination, best first. For each of the 348
+    combinations it covers the colours with your pieces (one top, bottom, outerwear and pair of shoes, up to two
+    accessories), adds a neutral top or bottom if needed, then scores the whole outfit. A striped piece can cover
+    two colours. **One piece away** lists combinations you could complete by buying one piece in a colour you
+    don't own yet.
+  - **Build** lets you pick a piece for each slot. The score, the closest combination and any missing colour
+    update as you go, and pieces you own in the missing colour are one tap away.
 
 ### Getting exact colours
 
@@ -51,8 +59,8 @@ printed inks.
 ```sh
 npm install
 npm run dev            # local dev server (camera needs localhost or HTTPS)
-npm test               # 67 unit tests: colour maths, CIEDE2000 reference data, Display P3, glare, white balance, matching
-npm run e2e            # 11 end-to-end tests in Chrome: flows, fake camera feed, pin dragging, P3 photo, white reference
+npm test               # 74 unit tests: colour maths, CIEDE2000 reference data, Display P3, glare, white balance, matching
+npm run e2e            # 12 end-to-end tests in Chrome: flows, fake camera feed, pin dragging, P3 photo, white reference, mix and match
 npm run build          # GitHub Pages PWA in dist/
 npm run build:artifact # claude.ai artifact build in dist-artifact/ (no service worker, no CSP meta)
 ```
@@ -103,7 +111,7 @@ Tune them after testing with real clothes in your own light.
 data/source/        vendored dataset + licence
 scripts/            build-data.mjs: src/data JSON, fails unless 159 colours / 348 combinations
 src/colour/         sRGB ↔ Lab, CIEDE2000, neutrals, pin sampling and white balance
-src/match/          combination scoring, ranking, wardrobe suggestions
+src/match/          combination scoring, ranking, wardrobe suggestions, outfit generator (outfits.ts)
 src/store/          IndexedDB (Dexie) with a memory fallback, backup file
 src/camera/         rear camera, torch, frame loop
 src/screens/        camera, sample, result, colour/combination detail, browse, wardrobe, settings

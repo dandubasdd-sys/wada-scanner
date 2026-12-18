@@ -36,6 +36,7 @@ export type Route =
   | { name: 'combo'; comboId: number }
   | { name: 'browse' }
   | { name: 'wardrobe' }
+  | { name: 'outfits'; tab?: 'ideas' | 'build'; preset?: string[] }
   | { name: 'piece'; pieceId?: string; image?: LoadedImage; preset?: { lab: Lab } }
   | { name: 'settings' }
   | { name: 'calibrate' };
